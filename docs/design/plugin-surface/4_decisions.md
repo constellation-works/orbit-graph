@@ -248,3 +248,27 @@ The real executable regression sends valid version requests padded with JSON
 whitespace. The oversized case returned success before the fix; it now refuses
 the request without creating state. The boundary case verifies that the bound
 does not truncate a valid request (STD-04 §R1, STD-04 §R2).
+
+## Plugin surface D10. Retain the existing CLI composition boundary
+
+**Deviation, `STD-02@8 §R7`** (ORB-28719). Until the workspace is
+restructured, the CLI retains the Orbit plugin adapter and its child-process
+calls in `src/plugin/adapter.rs`, composition and process environment reads
+in `src/main.rs`, and output environment reads in `src/output/sink.rs`.
+The command layer also resolves the current directory in `src/command/mod.rs`.
+The CLI depends on both `orbit-graph` and `orbit-graph-changes`; SQLite
+storage remains inside `orbit-graph` rather than a separate persistence crate.
+These are exceptions to R7's library-side composition, adapters, process and
+environment reads, single internal CLI dependency, and recommended separate
+persistence crate.
+
+The graph library is an independently embeddable API: it accepts installed
+runtime settings and starts no Orbit processes. The plugin surface combines
+that API with change analysis, Orbit's wire protocol, subprocess lifecycle and
+CLI error handling. Moving only its adapter into the graph library would put
+Orbit-specific process integration into that API, while moving the whole
+composition boundary requires reorganizing the two library dependencies and
+their callers. The current boundary keeps that integration at the executable
+and preserves the existing plugin and standalone library contracts. A future
+workspace restructure must revisit this exception and apply R7's current
+layout; this decision does not authorize new Orbit control-plane dependencies.
