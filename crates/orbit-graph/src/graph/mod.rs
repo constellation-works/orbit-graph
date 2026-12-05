@@ -126,16 +126,7 @@ impl Graph {
         branch: &str,
         target: &str,
     ) -> Result<Self, GraphError> {
-        let mut db_path = crate::resolve_db_path_for_commit(
-            worktree_root,
-            branch,
-            target,
-            crate::EXTRACTOR_VERSION,
-        );
-        if store::existing_physical_db(worktree_root, db_path.path())?.is_none() {
-            db_path = store::existing_legacy_db_path_for_branch(worktree_root, branch)?
-                .unwrap_or(db_path);
-        }
+        let db_path = store::resolve_pinned_db_path(worktree_root, branch, target)?;
         let Some(physical_db) = store::existing_physical_db(worktree_root, db_path.path())? else {
             return Err(store::missing_graph_index(worktree_root, db_path.path()));
         };

@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use super::redact;
 
-// SQL writers in the two persistence modules are deliberately enumerated.
+// SQL writers in the persistence modules are deliberately enumerated.
 // New INSERT/UPDATE sites change this inventory and require a decision on
 // whether their values are free text or structured metadata (STD-05 §R13).
 fn sql_targets(source: &str, needle: &str) -> Vec<String> {
@@ -21,6 +21,7 @@ fn sql_targets(source: &str, needle: &str) -> Vec<String> {
 fn persisted_text_writer_inventory_is_explicit() {
     let graph = include_str!("../../sync/pass1.rs");
     let history = include_str!("../../store/history.rs");
+    let legacy = include_str!("../../store/legacy.rs");
     let report = include_str!("../../../../orbit-graph-changes/src/report.rs");
     // `strings` and `strings_fts` contain arbitrary extracted values;
     // their shared `value` passes through redact before either insert.
@@ -57,16 +58,10 @@ fn persisted_text_writer_inventory_is_explicit() {
     // Delivery payloads, task columns and caller snapshots carry task prose.
     // Duplicate imports write only snapshots redacted before insert_delivery.
     // Symbol signatures are free text and are redacted with that payload.
-    // Scope, path and cursor rows stay structured metadata. The history_meta
-    // inserts move a numeric contract version to a credential-free scope key
-    // and record that old SQLite pages still need purging.
+    // Scope, path and cursor rows stay structured metadata.
     assert_eq!(
         sql_targets(history, "INSERT INTO "),
         [
-            "history_scopes",
-            "history_meta",
-            "history_meta",
-            "history_scopes",
             "history_supplied_task_snapshots",
             "history_supplied_task_snapshots",
             "history_deliveries",
@@ -79,21 +74,31 @@ fn persisted_text_writer_inventory_is_explicit() {
             "history_scopes"
         ]
     );
+    assert_eq!(
+        sql_targets(history, "UPDATE "),
+        ["history_deliveries", "history_deliveries", "SET", "SET"]
+    );
+    // Upgrades copy scope rows, which are structured metadata. The
+    // history_meta inserts move a numeric contract version to a
+    // credential-free scope key and record that old SQLite pages still need
+    // purging.
+    assert_eq!(
+        sql_targets(legacy, "INSERT INTO "),
+        [
+            "history_scopes",
+            "history_scopes",
+            "history_meta",
+            "history_meta"
+        ]
+    );
     // The line-length backfill rewrites a stored (already redacted) payload
     // with freshly extracted files whose signatures are redacted first.
     assert_eq!(
-        sql_targets(history, "UPDATE "),
-        [
-            "SET",
-            "history_deliveries",
-            "history_deliveries",
-            "history_deliveries",
-            "SET",
-            "SET"
-        ]
+        sql_targets(legacy, "UPDATE "),
+        ["SET", "history_deliveries"]
     );
     assert!(
-        history.contains("redact_symbol_signatures(&mut fresh)"),
+        legacy.contains("redact_symbol_signatures(&mut fresh)"),
         "backfilled symbol signatures must be redacted before the payload write (STD-05 §R13)"
     );
     assert!(history.contains("let change = &redacted;"));

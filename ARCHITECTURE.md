@@ -54,7 +54,7 @@ than one member uses is declared once in `[workspace.dependencies]`
 | --- | --- |
 | `lib.rs` | Exposes graph indexing, SQLite storage, query and recommendation operations using the extraction crate. |
 | `clean.rs` | Plans and removes obsolete database families using the store, lock, state directory, graph errors and extractor version. |
-| `db_path/` | Resolves worktree database identities and legacy paths using the store and graph errors. |
+| `db_path/` | Resolves worktree database identities using the store and graph errors. |
 | `error.rs` | Defines graph failures and their public classes using extraction errors. |
 | `evaluation.rs` | Evaluates recommendation variants against dated delivery corpora using extraction, graph, store, sync, recommendation, runtime and error contracts. |
 | `graph/` | Manages graph handles and their sync policy using database paths, errors, queries, storage, synchronization and extraction selectors. |
@@ -66,8 +66,14 @@ than one member uses is declared once in `[workspace.dependencies]`
 | `runtime.rs` | Stores process settings supplied by the caller without importing sibling units. |
 | `state_dir.rs` | Creates private state directories and writes durable files using graph errors. |
 | `store/` | Opens SQLite graph and history storage using database paths, errors, locks, redaction, state directory access and extraction contracts. |
+| `store/legacy.rs` | Reads superseded graph index paths and upgrades older history indexes at open or upgrade using the store's path checks, the history store, database paths, errors, locks, state directory access and extraction contracts. |
 | `sync/` | Scans, indexes and resolves changed files using graph connections, storage, extraction, locking, redaction, runtime settings and graph errors. |
 | `worktree_sync.rs` | Runs the worktree sync operation using graph handles, obsolete database cleanup, sync contracts and graph errors. |
+
+`store/legacy.rs` is private to `store/`, so only the store can call it
+(STD-02 §R44): when it selects the database to open, when it opens a history
+index, and when a history sync upgrades deliveries recorded without line
+lengths.
 
 ## `orbit-graph-changes`
 
