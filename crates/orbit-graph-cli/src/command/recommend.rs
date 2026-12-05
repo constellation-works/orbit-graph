@@ -1,3 +1,7 @@
+#![expect(
+    clippy::disallowed_methods,
+    reason = "this unit owns the filesystem or process boundary it uses"
+)]
 use std::fs;
 use std::path::PathBuf;
 

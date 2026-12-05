@@ -4,6 +4,10 @@
 //! executable, at a fault point `ORBIT_GRAPH_FAULT_INJECT` names or by
 //! cancelling a library sync, then syncs with the executable.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "fixture owns filesystem, environment and child process setup"
+)]
 #![allow(clippy::expect_used)]
 #![allow(
     clippy::disallowed_methods,

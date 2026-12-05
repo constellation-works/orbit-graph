@@ -6,6 +6,10 @@
 //! database, and only a strictly older one whose lock is free (`STD-03 §R6`,
 //! `§R10`).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "fixture owns filesystem, environment and child process setup"
+)]
 #![cfg(unix)]
 #![allow(clippy::expect_used)]
 #![allow(

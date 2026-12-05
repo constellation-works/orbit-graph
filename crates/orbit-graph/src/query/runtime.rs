@@ -8,6 +8,10 @@
 //! the programs it is built into, so a consumer can associate the two by name.
 //! Neither is a claim that the invoked program runs the file's code.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "runtime query inspects the supplied worktree"
+)]
 use std::fs;
 use std::path::Path;
 

@@ -42,6 +42,10 @@
 //! copied into a task-owned temporary tree and never cached, because it is not
 //! an immutable revision.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "snapshot owns temporary materialized worktree paths"
+)]
 use std::collections::BTreeSet;
 use std::fmt::{Display, Formatter};
 use std::fs;

@@ -44,9 +44,7 @@ pub use RefConfidence as Confidence;
 pub use clean::{
     CleanItem, CleanReason, CleanReport, clean_old_databases, plan_clean_old_databases,
 };
-pub use db_path::{
-    GraphDbPath, resolve_db_path, resolve_db_path_for_commit, resolve_worktree_db_path,
-};
+pub use db_path::{GraphDbPath, resolve_db_path, resolve_db_path_for_commit};
 pub use error::{ErrorSource, GraphError, GraphErrorClass, VersionMismatchDetails};
 pub use graph::Graph;
 pub(crate) use graph::open_read_connection;
@@ -81,6 +79,7 @@ pub use store::history::{
     HISTORY_INDEX_SCHEMA_VERSION, HistoryImportReport, HistoryIndex, HistoryRebuildReport,
     HistoryStatus, HistorySyncReport, validate_history_limit,
 };
+pub use store::resolve_worktree_db_path;
 
 pub use evaluation::{
     EVALUATION_CORPUS_SCHEMA_VERSION, EVALUATION_SCHEMA_VERSION, EvaluationCase,

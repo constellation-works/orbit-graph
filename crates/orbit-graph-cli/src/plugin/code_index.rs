@@ -11,6 +11,14 @@
 //! directory are serialized by an advisory lock that the kernel releases if
 //! the process dies.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "this unit owns the filesystem or process boundary it uses"
+)]
+#![expect(
+    clippy::disallowed_types,
+    reason = "this unit owns the filesystem or process boundary it uses"
+)]
 use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};

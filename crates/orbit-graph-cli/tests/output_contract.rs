@@ -3,6 +3,10 @@
 //! back as input, signalled truncation, flat machine errors, `null` for absent
 //! values, and the plugin-protocol boundary.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "fixture owns filesystem, environment and child process setup"
+)]
 #![allow(clippy::expect_used)]
 #![allow(
     clippy::disallowed_methods,

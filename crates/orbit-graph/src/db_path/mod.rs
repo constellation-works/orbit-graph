@@ -1,8 +1,8 @@
-//! Resolves worktree database identities and legacy paths using the store and graph errors.
+//! Resolves worktree database identities and legacy paths.
 
 use std::path::{Path, PathBuf};
 
-use crate::{GraphError, STORE_SCHEMA_VERSION, store};
+use crate::STORE_SCHEMA_VERSION;
 
 /// Resolved, worktree-scoped graph database path.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,37 +40,6 @@ impl GraphDbPath {
     pub const fn schema_version(&self) -> u32 {
         STORE_SCHEMA_VERSION
     }
-}
-
-/// Resolve the graph database path the worktree's current branch or detached
-/// commit selects, as [`crate::Graph::open`] would, without creating anything.
-/// A compatible legacy index may be selected after reading its stored branch.
-///
-/// Only an unborn branch, or a directory outside any Git repository, selects
-/// the `HEAD` family; any other failure to read `HEAD` is an error.
-///
-/// # Examples
-///
-/// ```
-/// use orbit_graph::{EXTRACTOR_VERSION, resolve_worktree_db_path};
-///
-/// let dir = tempfile::tempdir()?;
-/// # // Bound Git discovery and ignore configuration to this fixture.
-/// # let mut git_options = git2::RepositoryInitOptions::new();
-/// # git_options.initial_head("main").external_template(false);
-/// # let repo = git2::Repository::init_opts(dir.path(), &git_options)?;
-/// # repo.config()?.open_level(git2::ConfigLevel::Local)?.set_str(
-/// #     "core.excludesFile",
-/// #     if cfg!(windows) { "NUL" } else { "/dev/null" },
-/// # )?;
-/// let db_path = resolve_worktree_db_path(dir.path())?;
-/// assert_eq!(db_path.branch(), "HEAD");
-/// assert_eq!(db_path.extractor_version(), EXTRACTOR_VERSION);
-/// assert!(!db_path.path().exists());
-/// # Ok::<(), Box<dyn std::error::Error>>(())
-/// ```
-pub fn resolve_worktree_db_path(worktree_root: &Path) -> Result<GraphDbPath, GraphError> {
-    store::resolve_worktree_db_path(worktree_root)
 }
 
 /// Resolve the canonical graph database path for a worktree and branch.

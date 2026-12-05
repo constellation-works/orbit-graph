@@ -15,6 +15,10 @@
 //! outside the repository takes its descendants with it: they are excluded as
 //! symlinks, and those external bytes are neither copied nor indexed.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "worktree snapshot owns source traversal and materialization"
+)]
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
