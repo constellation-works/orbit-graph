@@ -1,4 +1,4 @@
-//! Resolves worktree database identities and legacy paths using the store and graph errors.
+//! Resolves worktree database identities using the store and graph errors.
 
 use std::path::{Path, PathBuf};
 
@@ -117,20 +117,6 @@ fn graph_db_filename_stem(branch: &str, commit_sha: &str) -> String {
     }
 }
 
-/// The filename written before branch names gained a collision-resistant
-/// identity. Callers may reuse it only after checking its stored branch.
-pub(crate) fn legacy_db_path(
-    worktree_root: &Path,
-    branch: &str,
-    extractor_version: u32,
-) -> PathBuf {
-    worktree_root.join(".orbit-graph").join(format!(
-        "{}.{}.db",
-        sanitize_branch_for_filename(branch),
-        extractor_version
-    ))
-}
-
 pub(crate) fn detached_commit_prefix(commit_sha: &str) -> Option<&str> {
     let commit_sha = commit_sha.trim();
     let prefix = commit_sha.get(..12)?;
@@ -141,7 +127,7 @@ pub(crate) fn detached_commit_prefix(commit_sha: &str) -> Option<&str> {
     }
 }
 
-fn sanitize_branch_for_filename(branch: &str) -> String {
+pub(crate) fn sanitize_branch_for_filename(branch: &str) -> String {
     if branch.is_empty() {
         return "_".to_string();
     }

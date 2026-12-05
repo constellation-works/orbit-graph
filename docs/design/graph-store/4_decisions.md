@@ -125,8 +125,9 @@ of the index directory is left to a follow-up.
 
 **Deviation, `STD-02@8 §R39`.** The `orbit-graph` domain crate currently has a
 reciprocal path dependency: `db_path::resolve_worktree_db_path` calls
-`store::resolve_worktree_db_path`, while
-`store::existing_legacy_db_path_for_branch` calls `db_path::legacy_db_path`.
+`store::resolve_worktree_db_path`, while the store builds its database paths
+with `db_path` (`resolve_db_path_for_commit`, `GraphDbPath`, and the filename
+sanitizer its `store/legacy.rs` reuses).
 There is no topological order for these two units, so `ARCHITECTURE.md` does
 not claim a total internal order yet. This existing workspace records the
 deviation until a restructuring removes one edge; then the resulting order
@@ -403,7 +404,7 @@ owns how records reach durable storage, including locking and upgrades, but it
 also resolves database paths and state roots itself instead of receiving them as
 resolved values: `store/mod.rs` discovers the worktree's branch and commit
 (`GitContext::for_worktree`), selects the database (`resolve_db_path_for_commit`,
-`crate::db_path::legacy_db_path`), and creates and checks index directories (`create_index_dir` resolves via
+`store/legacy.rs`), and creates and checks index directories (`create_index_dir` resolves via
 `scratch_state_dir` and `private_state_dir`, opens via `open_state_file`,
 checks via `check_state_file`); `store/history.rs`
 does the same for the history index through `crate::state_dir`. Path and root

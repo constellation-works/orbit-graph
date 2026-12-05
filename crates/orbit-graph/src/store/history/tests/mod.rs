@@ -4,6 +4,9 @@ use std::path::Path;
 use tempfile::TempDir;
 
 use super::*;
+use crate::store::legacy::{
+    LEGACY_COPY_META_KEY, ORIGIN_PURGE_META_KEY, PREVIOUS_HISTORY_INDEX_SCHEMA_VERSION,
+};
 use rusqlite::Connection;
 
 #[test]

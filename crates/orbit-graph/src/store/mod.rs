@@ -2,6 +2,7 @@
 //! directory access and extraction contracts.
 
 pub(crate) mod history;
+mod legacy;
 pub(crate) mod schema;
 
 use std::fs;
@@ -12,7 +13,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use git2::Repository;
-use rusqlite::{Connection, OpenFlags, OptionalExtension};
+use rusqlite::{Connection, OpenFlags};
 
 use crate::lock::{self, DbLockGuard, FileLockGuard};
 use crate::state_dir::{SCRATCH_DIR_NAME, StateAccess, open_state_file};
@@ -27,7 +28,7 @@ pub(crate) struct OpenedGraph {
 
 pub(crate) fn open(worktree_root: &Path) -> Result<OpenedGraph, GraphError> {
     let git = GitContext::for_worktree(worktree_root)?;
-    let db_path = existing_legacy_db_path(worktree_root, &git, true)?
+    let db_path = legacy::existing_legacy_db_path(worktree_root, &git, true)?
         .unwrap_or_else(|| git.db_path(worktree_root));
     open_at_path(
         worktree_root,
@@ -41,68 +42,22 @@ pub(crate) fn open(worktree_root: &Path) -> Result<OpenedGraph, GraphError> {
 /// A compatible legacy index is selected after a read-only identity check.
 pub(crate) fn resolve_worktree_db_path(worktree_root: &Path) -> Result<GraphDbPath, GraphError> {
     let git = GitContext::for_worktree(worktree_root)?;
-    Ok(existing_legacy_db_path(worktree_root, &git, false)?
+    Ok(legacy::existing_legacy_db_path(worktree_root, &git, false)?
         .unwrap_or_else(|| git.db_path(worktree_root)))
 }
 
-/// Reuse a pre-hash database only when its stored branch is exactly the
-/// requested branch. A collision belongs to another branch and is ignored;
-/// a writer can then create the new, unambiguous database.
-pub(crate) fn existing_legacy_db_path_for_branch(
+/// The database path a checkout identity pinned by the caller selects for a
+/// read. A compatible legacy index stands in when the current one is absent.
+pub(crate) fn resolve_pinned_db_path(
     worktree_root: &Path,
     branch: &str,
-) -> Result<Option<GraphDbPath>, GraphError> {
-    if branch == "HEAD" {
-        return Ok(None);
+    target: &str,
+) -> Result<GraphDbPath, GraphError> {
+    let db_path = resolve_db_path_for_commit(worktree_root, branch, target, EXTRACTOR_VERSION);
+    if existing_physical_db(worktree_root, db_path.path())?.is_some() {
+        return Ok(db_path);
     }
-    let path = crate::db_path::legacy_db_path(worktree_root, branch, EXTRACTOR_VERSION);
-    // The old unbounded sanitizer could exceed a filesystem component limit.
-    // Such a legacy file could never have been created on a normal filesystem.
-    if path
-        .file_name()
-        .is_some_and(|name| name.to_string_lossy().len() > 255)
-    {
-        return Ok(None);
-    }
-    let Some(physical) = existing_physical_db(worktree_root, &path)? else {
-        return Ok(None);
-    };
-    let conn = open_observational(&physical, "inspect legacy graph branch")?;
-    let stored: Option<String> = conn
-        .query_row("SELECT value FROM meta WHERE key = 'branch'", [], |row| {
-            row.get(0)
-        })
-        .optional()
-        .map_err(|source| GraphError::sqlite("read legacy graph branch", source))?;
-    Ok((stored.as_deref() == Some(branch))
-        .then(|| GraphDbPath::new(path, branch.to_string(), EXTRACTOR_VERSION)))
-}
-
-fn existing_legacy_db_path(
-    worktree_root: &Path,
-    git: &GitContext,
-    writer: bool,
-) -> Result<Option<GraphDbPath>, GraphError> {
-    if existing_physical_db(worktree_root, git.db_path(worktree_root).path())?.is_some() {
-        return Ok(None);
-    }
-    // Writer path selection also reads identity. Keep pure path/read queries
-    // observational, but protect a writer's legacy lookup from checkpoints.
-    let physical = existing_index_dir(worktree_root, git.db_path(worktree_root).path())?;
-    let _observation = if writer {
-        physical
-            .map(|dir| {
-                FileLockGuard::acquire_directory(
-                    &dir,
-                    lock::lock_timeout(),
-                    "lock graph identity observation",
-                )
-            })
-            .transpose()?
-    } else {
-        None
-    };
-    existing_legacy_db_path_for_branch(worktree_root, &git.branch)
+    Ok(legacy::existing_legacy_db_path_for_branch(worktree_root, branch)?.unwrap_or(db_path))
 }
 
 /// The [`GraphError::IndexMissing`] a read reports when `db_path` has not
