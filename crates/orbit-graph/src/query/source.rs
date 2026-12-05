@@ -5,6 +5,10 @@
 //! `O_NONBLOCK`, accepts only a regular file, and stops at an explicit byte
 //! budget (`STD-03 §R22`).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "source adapter reads bounded worktree source files"
+)]
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;

@@ -1,3 +1,7 @@
+#![expect(
+    clippy::disallowed_types,
+    reason = "fixture sets up and observes filesystem state"
+)]
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;

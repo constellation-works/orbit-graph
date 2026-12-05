@@ -1,5 +1,9 @@
 //! The real plugin executable bounds its request before parsing or dispatch.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "fixture owns filesystem, environment and child process setup"
+)]
 #![allow(clippy::expect_used)]
 
 use std::io::{Seek, Write};

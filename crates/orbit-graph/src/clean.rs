@@ -1,6 +1,10 @@
 //! Plans and removes obsolete database families using the store, lock, state directory, graph
 //! errors and extractor version.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "clean owns inspection and removal of obsolete index files"
+)]
 use std::fs;
 use std::path::{Path, PathBuf};
 

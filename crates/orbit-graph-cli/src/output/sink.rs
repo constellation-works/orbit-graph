@@ -8,6 +8,10 @@
 //! (STD-01 §R17): clap is built without its `color` feature and log lines
 //! carry no ANSI escapes.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "this unit owns the filesystem or process boundary it uses"
+)]
 use std::ffi::OsString;
 use std::io::{self, IsTerminal};
 

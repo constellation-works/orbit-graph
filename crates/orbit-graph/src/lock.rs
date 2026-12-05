@@ -25,6 +25,10 @@
 //! a concurrent fork can otherwise retain the same Unix open-file-description
 //! and its lock until exec, outliving the logical owner's critical section.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "lock owns the advisory lock file handles"
+)]
 use std::fmt::{Display, Formatter};
 use std::fs::{File, TryLockError};
 use std::io::{Read, Seek, Write};

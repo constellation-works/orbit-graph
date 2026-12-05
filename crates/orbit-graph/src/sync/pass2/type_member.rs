@@ -27,6 +27,10 @@
 //! `T` can only name an associated item of `T`, so it never falls back to a
 //! name-only match.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "type-member resolution reads indexed source files"
+)]
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};

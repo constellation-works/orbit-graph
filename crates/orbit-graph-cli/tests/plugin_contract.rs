@@ -5,6 +5,10 @@
 //! from drifting, and keep a released plugin version from silently changing
 //! the contract it pins (`tests/plugin-releases.json`).
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "fixture owns filesystem, environment and child process setup"
+)]
 #![allow(clippy::expect_used)]
 
 use std::fs;

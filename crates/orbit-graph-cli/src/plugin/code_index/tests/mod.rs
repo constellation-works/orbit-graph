@@ -1,3 +1,7 @@
+#![expect(
+    clippy::disallowed_types,
+    reason = "fixture owns filesystem, environment and child process setup"
+)]
 use std::fs;
 use std::path::Path;
 use std::time::Duration;

@@ -5,6 +5,10 @@
 //! the evidence recorded in that case's `expected.json`. See
 //! `tests/fixtures/change-explorer/README.md` for the manifest schema.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "fixture owns filesystem, environment and child process setup"
+)]
 #![allow(clippy::expect_used)]
 
 mod common;
