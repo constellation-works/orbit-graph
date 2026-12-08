@@ -9,15 +9,15 @@ This directory holds read-only copies of the standards this repository adopts fr
 | Standard | Version | Title | Rules |
 |---|---|---|---|
 | STD-01 | 6 | CLI surface — command grammar, inputs and effects, output modes, errors, help, and golden-tested public surfaces | [STD-01-cli-surface/STD-01.md](STD-01-cli-surface/STD-01.md) |
-| STD-02 | 11 | Rust architecture and errors — layering, visibility, typed errors, failure semantics, idiom and naming, logging, and test layout for constellation Rust projects | [STD-02-rust-architecture-and-errors/STD-02.md](STD-02-rust-architecture-and-errors/STD-02.md) |
-| STD-03 | 2 | Concurrency and process safety — locks, channels, durable writes, state evolution, subprocess lifecycles, destructive operations, remote effects, test containment and resource bounds | [STD-03-concurrency-and-process-safety/STD-03.md](STD-03-concurrency-and-process-safety/STD-03.md) |
-| STD-04 | 2 | Testing and verification — test design, hermetic tests, honest gates, docs as contracts, and evidence-based verification conduct | [STD-04-testing-and-verification/STD-04.md](STD-04-testing-and-verification/STD-04.md) |
+| STD-02 | 14 | Architecture and errors — layering, boundaries, typed errors, failure semantics, idiom and naming, logging, and test layout, as a common core with language subgroups | [STD-02-architecture-and-errors/STD-02.md](STD-02-architecture-and-errors/STD-02.md) |
+| STD-03 | 3 | Concurrency and process safety — locks, channels, durable writes, state evolution, subprocess lifecycles, destructive operations, remote effects, test containment and resource bounds | [STD-03-concurrency-and-process-safety/STD-03.md](STD-03-concurrency-and-process-safety/STD-03.md) |
+| STD-04 | 3 | Testing and verification — test design, hermetic tests, honest gates, docs as contracts, and evidence-based verification conduct | [STD-04-testing-and-verification/STD-04.md](STD-04-testing-and-verification/STD-04.md) |
 | STD-05 | 1 | Security boundaries — authority, filesystem containment, child environments, redaction, local network surfaces, supply chain and consent | [STD-05-security-boundaries/STD-05.md](STD-05-security-boundaries/STD-05.md) |
 | STD-11 | 6 | Agent context files — skills and instruction files loaded by an agent harness | [STD-11-agent-context/STD-11.md](STD-11-agent-context/STD-11.md) |
 
 Each standard is a directory. `STD-nn.md` holds its rules, where they apply and how to deviate: read it first. `why.md` explains each rule, `checks.md` names what enforces it, `exemplars.md` gives worked examples, `CHANGELOG.md` records its versions, and `rules.toml` indexes its rules.
 
-Source: `https://github.com/constellation-works/constellation.git` at commit `0a1631b89f1b6b3b73ed8e553b1976b88a1b9e55`; `canon.lock` records each standard's pin.
+Source: `https://github.com/constellation-works/constellation.git` at commit `6116894bbeebf036a208728562c2869c5f355968`; `canon.lock` records each standard's pin.
 
 ## Normative
 
@@ -41,3 +41,14 @@ From this repository's root:
     canon sync
     # change the declared set, then sync
     canon adopt STD-nn
+
+Profile: [cli, rust, service, stateful, ui]
+Principles v1: [principles.md](principles/principles.md)
+- STD-01: common
+- STD-02: common, rust
+- STD-03: common
+- STD-04: common
+- STD-05: common
+- STD-11: common
+
+0 deviations recorded in canon.toml.
