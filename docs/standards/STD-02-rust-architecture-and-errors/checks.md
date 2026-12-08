@@ -9,7 +9,7 @@ The gate that enforces each rule in [STD-02](STD-02.md), or `review-only`. Ship 
 | R3 | Clippy `disallowed-methods` ban on the `std::env` reads in [the baseline below](#clippy-disallowed-paths-r3-r5-r6) (config loads, `current_dir`, `home_dir`) outside composition, with a reasoned `#![expect]` in composition; discovery through other calls is review-only |
 | R4 | Dependency-direction check |
 | R5 | Dependency-direction check (no internal edges) plus a grep ban on `std::net` in the contract unit, and the Clippy `disallowed-types`/`disallowed-methods` ban on `std::fs` and `std::process` in [the baseline below](#clippy-disallowed-paths-r3-r5-r6) |
-| R6 | Dependency-direction check in CI (unlisted crate/edge/cycle, `crate::` module rules) plus `clippy.toml` `disallowed-types` and `disallowed-methods` with `cargo clippy --all-targets -- -D warnings` |
+| R6 | `clippy.toml` `disallowed-types` and `disallowed-methods` with `cargo clippy --all-targets -- -D warnings`; that an expectation sits only in a test target is review-only |
 | R7 | Dependency-direction check bans surface crates (`clap`, terminal and log-subscriber crates) in the domain crate; the split decision itself is review-only |
 | R24 | A regression test that drives the rule through the shared function rather than through one surface (Orbit: the ship guard's test calls `submit_ship_run` directly); otherwise review-only |
 | R25 | review-only |
@@ -22,6 +22,8 @@ The gate that enforces each rule in [STD-02](STD-02.md), or `review-only`. Ship 
 | R45 | review-only; the unit map R43 requires lists one application unit per subject, and the dependency-direction check (R6) holds their order |
 | R46 | review-only; a project MAY add provider program and SDK crate names to its dependency-direction check |
 | R47 | review-only |
+| R48 | review-only |
+| R49 | review-only |
 | R8 | review-only (optionally `unreachable_pub = "warn"`, not in Orbit's baseline) |
 | R9 | review-only (Orbit does not gate it; see *Deviations* in [`STD-02.md`](STD-02.md#deviations)) |
 | R10 | review-only; an optional grep for `.contains(` on `stderr`, error `to_string()` or message values in classification code is a useful review aid |
@@ -32,6 +34,8 @@ The gate that enforces each rule in [STD-02](STD-02.md), or `review-only`. Ship 
 | R36 | Adoptable lint `clippy::fn_params_excessive_bools` with `max-fn-params-bools = 1` catches two or more `bool`s on one function; a single mode `bool` is review-only (at `0` the lint also fires on setters and other data `bool`s) |
 | R37 | Default-on `clippy::wrong_self_convention`, `clippy::len_without_is_empty` and `clippy::should_implement_trait` (+ `-D warnings`) catch part of it; the rest is review-only |
 | R38 | Default-on `clippy::ptr_arg` and `clippy::from_over_into`; adoptable `clippy::clone_on_ref_ptr`, `clippy::rc_buffer`, `clippy::needless_pass_by_value`; clones that only end a borrow are review-only |
+| R51 | `clippy::too_many_arguments` at warn, with `too-many-arguments-threshold = 7` in `clippy.toml` |
+| R52 | review-only |
 | R26 | review-only; a unit test per error constructor can assert that the resolved inputs appear in the message |
 | R27 | Adoptable lints `clippy::wildcard_enum_match_arm` and `clippy::match_wildcard_for_single_variants` (see [Adoptable additions](#adoptable-additions-beyond-orbits-baseline)); not in Orbit's baseline |
 | R28 | A load-time test per bounded key (an out-of-range value is refused at load, naming the key); adoptable lints `clippy::cast_possible_truncation`, `clippy::cast_sign_loss`, `clippy::cast_possible_wrap` for the `as` ban; not in Orbit's baseline |
@@ -41,11 +45,12 @@ The gate that enforces each rule in [STD-02](STD-02.md), or `review-only`. Ship 
 | R32 | A test with one poisoned item among good ones: the good items complete, the bad one is reported by identity, and the summary counts it as a failure |
 | R33 | A test per documented partial state that seeds it and asserts the recovery path completes or undoes it |
 | R34 | A test per rejected input asserting the fixture root is unchanged afterwards; dry-run/real-run code sharing is review-only |
-| R15 | `clippy::print_stdout`, `clippy::print_stderr`, `clippy::dbg_macro`, plus a stream grep guard (below): clippy does not see `writeln!(io::stdout(), …)` |
+| R15 | `clippy::print_stdout`, `clippy::print_stderr`, `clippy::dbg_macro`, and `clippy.toml` `disallowed-methods` entries for `std::io::stdout`, `std::io::stderr` and `std::io::IsTerminal::is_terminal`, with a module-level `#![expect]` on the output layer |
 | R16 | Round-trip tests on persisted fixtures (old document deserializes; removed key warns; write → read → write is byte-stable); grep ban on `serde(default = "…now")` |
 | R17 | Retired-path guard in the dependency-direction check; otherwise review-only |
 | R18 | review-only |
-| R19 | Orphan-module check (every `src/**/tests/*.rs` declared in its `tests/mod.rs`) |
+| R50 | review-only |
+| R19 | The orphan-test-module check (`scripts/check-test-modules.sh`); the file's name is review-only |
 | R20 | review-only |
 | R21 | review-only |
 | R22 | `cargo clippy --all-targets -- -D warnings` in CI and in the pre-handoff gate |
