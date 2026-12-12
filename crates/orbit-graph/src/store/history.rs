@@ -11,13 +11,13 @@ use orbit_graph_extract::history::{
     DEFAULT_HISTORY_SYNC_LIMIT, DELIVERY_IMPORT_SCHEMA_VERSION, DeliveredChange, DeliveryEvidence,
     DeliveryImport, FileChange, FileChangeKind, Provenance, RevisionSide, SymbolIdentity,
     TaskAssociation, TaskTextAvailability, TemporalFact, TemporalStatus, branch_tip,
-    extract_delivery, repository_identity, repository_identity_without_credentials,
-    validate_task_association,
+    extract_delivery, repository_identity, validate_task_association,
 };
 use orbit_graph_extract::languages;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::Serialize;
 
+use super::legacy;
 use crate::error::VersionMismatchDetails;
 use crate::state_dir::{StateAccess, open_state_file};
 use crate::{GraphError, lock, redaction};
@@ -28,20 +28,11 @@ use crate::{GraphError, lock, redaction};
 /// task memberships. Compatible v4 payloads and cursors are copied once.
 pub const HISTORY_INDEX_SCHEMA_VERSION: u32 = 5;
 
-/// Previous schema version whose payloads can be re-inserted without re-extraction.
-const PREVIOUS_HISTORY_INDEX_SCHEMA_VERSION: u32 = 4;
-
-/// `history_meta` key recording that the one-time previous-schema copy was attempted.
-const LEGACY_COPY_META_KEY: &str = "legacy_copy";
-
-/// A committed identity rewrite is not complete until old SQLite pages are purged.
-const ORIGIN_PURGE_META_KEY: &str = "origin_identity_purge_pending";
-
 /// Extraction contracts that stored delivery payloads were produced under.
 ///
 /// `history_meta` records each database-wide, and a rebuild that re-extracts
 /// only some stored scopes records it per scope until every scope is current.
-const CONTRACT_VERSIONS: [(&str, u32); 2] = [
+pub(super) const CONTRACT_VERSIONS: [(&str, u32); 2] = [
     ("extractor_version", CHANGE_EXTRACTOR_VERSION),
     ("import_schema_version", DELIVERY_IMPORT_SCHEMA_VERSION),
 ];
@@ -185,10 +176,10 @@ pub(crate) struct PathLineageStep {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-struct HistoryScope {
-    cursor: Option<String>,
-    bootstrap_tip: Option<String>,
-    bootstrap_frontier: Option<String>,
+pub(super) struct HistoryScope {
+    pub(super) cursor: Option<String>,
+    pub(super) bootstrap_tip: Option<String>,
+    pub(super) bootstrap_frontier: Option<String>,
 }
 
 struct PendingBatch {
@@ -230,7 +221,7 @@ impl HistoryIndex {
                 let conn = index.open_connection()?;
                 index.validate_schema_version(&conn)?;
                 index.refuse_unsupported_contracts(&conn)?;
-                index.refuse_credentialed_scope(&conn)?;
+                legacy::refuse_credentialed_scope(&index, &conn)?;
             }
             return Ok(index);
         }
@@ -243,7 +234,7 @@ impl HistoryIndex {
             index.validate_schema_version(&conn)?;
             index.refuse_unsupported_contracts(&conn)?;
         }
-        index.migrate_credentialed_scopes(&mut conn)?;
+        legacy::migrate_credentialed_scopes(&index, &mut conn)?;
         Ok(index)
     }
 
@@ -298,7 +289,7 @@ impl HistoryIndex {
         }
         let conn = index.open_connection()?;
         index.validate_schema_version(&conn)?;
-        index.refuse_credentialed_scope(&conn)?;
+        legacy::refuse_credentialed_scope(&index, &conn)?;
         index.validate_versions(&conn)?;
         Ok(index)
     }
@@ -330,200 +321,9 @@ impl HistoryIndex {
             initialize_schema(&mut conn)?;
         }
         index.validate_schema_version(&conn)?;
-        if read_pending_identity_purge(&conn)? {
-            index.finish_identity_purge(&conn)?;
-        }
-        if index.credentialed_repositories(&conn)?.is_empty() {
-            index.validate_versions(&conn)?;
-        } else {
-            index.refuse_unsupported_contracts(&conn)?;
-        }
-        index.copy_previous_schema_once(&mut conn)?;
-        index.migrate_credentialed_scopes(&mut conn)?;
+        legacy::upgrade_on_open(&index, &mut conn)?;
         index.validate_versions(&conn)?;
         Ok(index)
-    }
-
-    fn credentialed_repositories(&self, conn: &Connection) -> Result<Vec<String>, GraphError> {
-        let mut stmt = conn
-            .prepare("SELECT repository FROM history_scopes UNION SELECT repository FROM history_deliveries")
-            .map_err(|source| GraphError::sqlite("prepare legacy history identities", source))?;
-        let repositories = stmt
-            .query_map([], |row| row.get::<_, String>(0))
-            .map_err(|source| GraphError::sqlite("query legacy history identities", source))?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|source| GraphError::sqlite("read legacy history identities", source))?;
-        Ok(repositories
-            .into_iter()
-            .filter(|repository| {
-                repository != &self.repository
-                    && repository_identity_without_credentials(repository) == self.repository
-            })
-            .collect())
-    }
-
-    fn refuse_credentialed_scope(&self, conn: &Connection) -> Result<(), GraphError> {
-        if read_pending_identity_purge(conn)? {
-            return Err(GraphError::invalid_data(
-                "open history index",
-                "history identity purge is pending; close readers and run `orbit-graph history sync` before reading status",
-            ));
-        }
-        if self.credentialed_repositories(conn)?.is_empty() {
-            return Ok(());
-        }
-        Err(GraphError::invalid_data(
-            "open history index",
-            "a legacy credential-bearing history scope exists; run `orbit-graph history sync --branch <branch>` to migrate it before reading status",
-        ))
-    }
-
-    /// Move legacy origin-keyed data to the credential-free identity. Reinsert
-    /// payloads so every derived table and serialized envelope uses the new key.
-    /// A collision is refused before writing: merging independently indexed
-    /// scopes could silently discard verified imports or cursor progress.
-    fn migrate_credentialed_scopes(&self, conn: &mut Connection) -> Result<(), GraphError> {
-        let legacy = self.credentialed_repositories(conn)?;
-        if legacy.is_empty() {
-            return self.finish_identity_purge(conn);
-        }
-        let tx = conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(|source| GraphError::sqlite("begin history identity migration", source))?;
-        let mut branches = BTreeSet::new();
-        for repository in &legacy {
-            let mut stmt = tx
-                .prepare("SELECT landing_branch FROM history_scopes WHERE repository=?1 UNION SELECT landing_branch FROM history_deliveries WHERE repository=?1")
-                .map_err(|source| GraphError::sqlite("prepare legacy history branches", source))?;
-            let source_branches = stmt
-                .query_map([repository], |row| row.get::<_, String>(0))
-                .map_err(|source| GraphError::sqlite("query legacy history branches", source))?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(|source| GraphError::sqlite("read legacy history branches", source))?;
-            for branch in source_branches {
-                let existing: i64 = tx
-                    .query_row(
-                        "SELECT (SELECT count(*) FROM history_scopes WHERE repository=?1 AND landing_branch=?2) + (SELECT count(*) FROM history_deliveries WHERE repository=?1 AND landing_branch=?2)",
-                        params![self.repository, branch],
-                        |row| row.get(0),
-                    )
-                    .map_err(|source| GraphError::sqlite("check history identity collision", source))?;
-                if existing != 0 || !branches.insert(branch) {
-                    return Err(GraphError::invalid_data(
-                        "migrate history identity",
-                        "credential-free history scopes collide; back up the index and original verified-delivery envelopes, move the old index out of .orbit-graph, then run history sync and reimport envelopes with credential-free repository identities",
-                    ));
-                }
-            }
-        }
-
-        for repository in &legacy {
-            let mut stmt = tx
-                .prepare("SELECT payload_json FROM history_deliveries WHERE repository=?1 ORDER BY landing_branch, delivery_id")
-                .map_err(|source| GraphError::sqlite("prepare legacy history deliveries", source))?;
-            let payloads = stmt
-                .query_map([repository], |row| row.get::<_, String>(0))
-                .map_err(|source| GraphError::sqlite("query legacy history deliveries", source))?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(|source| GraphError::sqlite("read legacy history deliveries", source))?;
-            for payload in payloads {
-                let mut change: DeliveredChange = serde_json::from_str(&payload).map_err(|_| {
-                    GraphError::invalid_data(
-                        "migrate history identity",
-                        "invalid legacy delivery payload; index left unchanged",
-                    )
-                })?;
-                change.delivery.repository.clone_from(&self.repository);
-                insert_delivery(&tx, &change)?;
-            }
-            tx.execute(
-                "INSERT INTO history_scopes(repository,landing_branch,cursor,bootstrap_tip,bootstrap_frontier) SELECT ?1,landing_branch,cursor,bootstrap_tip,bootstrap_frontier FROM history_scopes WHERE repository=?2",
-                params![self.repository, repository],
-            )
-            .map_err(|source| GraphError::sqlite("copy legacy history cursors", source))?;
-            for (key, _) in CONTRACT_VERSIONS {
-                let prefix = format!("{key}@");
-                let mut stmt = tx
-                    .prepare("SELECT key,value FROM history_meta WHERE key LIKE ?1")
-                    .map_err(|source| {
-                        GraphError::sqlite("prepare legacy history scope versions", source)
-                    })?;
-                let rows = stmt
-                    .query_map([format!("{prefix}%")], |row| {
-                        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-                    })
-                    .map_err(|source| {
-                        GraphError::sqlite("query legacy history scope versions", source)
-                    })?
-                    .collect::<Result<Vec<_>, _>>()
-                    .map_err(|source| {
-                        GraphError::sqlite("read legacy history scope versions", source)
-                    })?;
-                for (old_key, value) in rows {
-                    let Some(branch) = branches
-                        .iter()
-                        .find(|branch| old_key == scope_version_key(key, repository, branch))
-                    else {
-                        continue;
-                    };
-                    tx.execute(
-                        "INSERT INTO history_meta(key,value) VALUES(?1,?2)",
-                        params![scope_version_key(key, &self.repository, branch), value],
-                    )
-                    .map_err(|source| {
-                        GraphError::sqlite("copy legacy history scope version", source)
-                    })?;
-                    tx.execute("DELETE FROM history_meta WHERE key=?1", [old_key])
-                        .map_err(|source| {
-                            GraphError::sqlite("delete legacy history scope version", source)
-                        })?;
-                }
-            }
-            tx.execute(
-                "DELETE FROM history_deliveries WHERE repository=?1",
-                [repository],
-            )
-            .map_err(|source| GraphError::sqlite("delete legacy history deliveries", source))?;
-            tx.execute(
-                "DELETE FROM history_scopes WHERE repository=?1",
-                [repository],
-            )
-            .map_err(|source| GraphError::sqlite("delete legacy history scopes", source))?;
-        }
-        tx.execute(
-            "INSERT INTO history_meta(key,value) VALUES(?1,'pending') ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            [ORIGIN_PURGE_META_KEY],
-        )
-        .map_err(|source| GraphError::sqlite("record history identity purge", source))?;
-        tx.commit()
-            .map_err(|source| GraphError::sqlite("commit history identity migration", source))?;
-        self.finish_identity_purge(conn)
-    }
-
-    fn finish_identity_purge(&self, conn: &Connection) -> Result<(), GraphError> {
-        if !read_pending_identity_purge(conn)? {
-            return Ok(());
-        }
-        // Repack the database and truncate WAL pages that held the old origin.
-        conn.execute_batch("VACUUM")
-            .map_err(|source| GraphError::sqlite("purge legacy history identity", source))?;
-        let busy: i64 = conn
-            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))
-            .map_err(|source| {
-                GraphError::sqlite("checkpoint history identity migration", source)
-            })?;
-        if busy != 0 {
-            return Err(GraphError::invalid_data(
-                "checkpoint history identity migration",
-                "a reader prevented purging the old history WAL; close readers and reopen the index",
-            ));
-        }
-        conn.execute(
-            "DELETE FROM history_meta WHERE key=?1",
-            [ORIGIN_PURGE_META_KEY],
-        )
-        .map_err(|source| GraphError::sqlite("complete history identity purge", source))?;
-        Ok(())
     }
 
     /// Resolves the repository, branch scope and database path, touching
@@ -620,73 +420,6 @@ impl HistoryIndex {
             ));
         }
         Ok(())
-    }
-
-    /// Populate a fresh index from a compatible previous-schema database once.
-    ///
-    /// Schema v5 adds caller-supplied snapshot rows, so v4 delivery payloads (which
-    /// include externally verified imports that `history rebuild` cannot
-    /// recreate) are re-inserted unchanged and their lineage derived on insert.
-    /// The previous database is read, never modified. The attempt is recorded
-    /// in `history_meta` so it runs at most once per database, and it is skipped
-    /// when the new index already holds any scope or delivery.
-    fn copy_previous_schema_once(&self, conn: &mut Connection) -> Result<(), GraphError> {
-        // Decide and act inside one IMMEDIATE transaction (in addition to the
-        // sidecar lock held by `open`), so concurrent openers of an empty index
-        // cannot both pass the checks and copy twice.
-        let tx = conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(|source| GraphError::sqlite("begin history legacy copy", source))?;
-        let attempted: Option<String> = tx
-            .query_row(
-                "SELECT value FROM history_meta WHERE key=?1",
-                [LEGACY_COPY_META_KEY],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(|source| GraphError::sqlite("read history legacy copy state", source))?;
-        if attempted.is_some() {
-            return Ok(());
-        }
-        let populated: i64 = tx
-            .query_row(
-                "SELECT (SELECT count(*) FROM history_deliveries) + (SELECT count(*) FROM history_scopes)",
-                [],
-                |row| row.get(0),
-            )
-            .map_err(|source| GraphError::sqlite("check history legacy copy target", source))?;
-        let previous = self.db_path.with_file_name(format!(
-            "change-history.{PREVIOUS_HISTORY_INDEX_SCHEMA_VERSION}.sqlite3"
-        ));
-        let outcome = if populated > 0 {
-            "skipped: index already populated".to_string()
-        } else if !crate::state_dir::check_state_file(previous.as_path())? {
-            "skipped: no previous index".to_string()
-        } else {
-            match read_previous_schema(previous.as_path())? {
-                Some((scopes, deliveries)) => {
-                    for change in &deliveries {
-                        insert_delivery(&tx, change)?;
-                    }
-                    for (repository, branch, scope) in &scopes {
-                        tx.execute(
-                            "INSERT INTO history_scopes(repository,landing_branch,cursor,bootstrap_tip,bootstrap_frontier) VALUES(?1,?2,?3,?4,?5)",
-                            params![repository, branch, scope.cursor, scope.bootstrap_tip, scope.bootstrap_frontier],
-                        )
-                        .map_err(|source| GraphError::sqlite("copy history scope", source))?;
-                    }
-                    format!(
-                        "copied {} deliveries and {} scopes from schema {PREVIOUS_HISTORY_INDEX_SCHEMA_VERSION}",
-                        deliveries.len(),
-                        scopes.len()
-                    )
-                }
-                None => "skipped: previous index has incompatible versions".to_string(),
-            }
-        };
-        record_legacy_copy(&tx, outcome.as_str())?;
-        tx.commit()
-            .map_err(|source| GraphError::sqlite("commit history legacy copy", source))
     }
 
     /// Stable repository identity expected by import envelopes.
@@ -1294,7 +1027,7 @@ impl HistoryIndex {
             .map_err(|source| GraphError::sqlite("commit history sync", source))?;
         drop(_lock);
         let (line_lengths_backfilled, line_lengths_missing) =
-            self.backfill_line_lengths(&repo, limit)?;
+            legacy::backfill_line_lengths(self, &repo, limit)?;
         Ok(HistorySyncReport {
             commits_indexed: extracted.len(),
             deliveries_inserted: inserted,
@@ -1319,67 +1052,6 @@ impl HistoryIndex {
             .filter(|change| !has_line_lengths(change.files.as_slice()))
             .map(|change| change.delivery.delivery_id)
             .collect())
-    }
-
-    /// Fill in the line lengths of at most `limit` stored deliveries recorded
-    /// before they were extracted, by re-extracting each delivery's recorded
-    /// sides from Git. A delivery whose commits are gone from the local clone,
-    /// or whose re-extraction differs from the stored record in anything but
-    /// the line lengths, is left as it is and counted as missing. Returns the
-    /// deliveries filled and those still missing.
-    fn backfill_line_lengths(
-        &self,
-        repo: &Repository,
-        limit: usize,
-    ) -> Result<(usize, usize), GraphError> {
-        let pending = self
-            .deliveries()?
-            .into_iter()
-            .filter(|change| !has_line_lengths(change.files.as_slice()))
-            .collect::<Vec<_>>();
-        let mut filled = Vec::new();
-        for stored in pending.iter().take(limit) {
-            let Ok(mut fresh) = extract_delivery(repo, stored.delivery.clone()) else {
-                continue;
-            };
-            redact_symbol_signatures(&mut fresh);
-            if without_line_lengths(fresh.files.as_slice())
-                != without_line_lengths(stored.files.as_slice())
-            {
-                continue;
-            }
-            let mut updated = stored.clone();
-            updated.files = fresh.files;
-            filled.push(updated);
-        }
-        if filled.is_empty() {
-            return Ok((0, pending.len()));
-        }
-        let _lock = HistoryLock::acquire(self.db_path.as_path(), "history line-length backfill")?;
-        let mut conn = self.open_connection()?;
-        let tx = conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(|source| GraphError::sqlite("begin history line-length backfill", source))?;
-        let mut written = 0;
-        for change in &filled {
-            let payload = serde_json::to_string(change).map_err(|error| {
-                GraphError::invalid_data("encode backfilled history delivery", error.to_string())
-            })?;
-            written += tx
-                .execute(
-                    "UPDATE history_deliveries SET payload_json=?4 WHERE repository=?1 AND landing_branch=?2 AND delivery_id=?3",
-                    params![
-                        self.repository,
-                        self.landing_branch,
-                        change.delivery.delivery_id,
-                        payload
-                    ],
-                )
-                .map_err(|source| GraphError::sqlite("write backfilled history delivery", source))?;
-        }
-        tx.commit()
-            .map_err(|source| GraphError::sqlite("commit history line-length backfill", source))?;
-        Ok((written, pending.len() - written))
     }
 
     fn pending_batch(
@@ -1580,7 +1252,7 @@ impl HistoryIndex {
         Ok(())
     }
 
-    fn open_connection(&self) -> Result<Connection, GraphError> {
+    pub(super) fn open_connection(&self) -> Result<Connection, GraphError> {
         if self.read_only {
             return super::open_observational(self.db_path.as_path(), "open history index");
         }
@@ -1603,7 +1275,7 @@ impl HistoryIndex {
 
     /// Validate the schema and the extraction contracts of this handle's
     /// scope, which may have been rebuilt ahead of the database-global ones.
-    fn validate_versions(&self, conn: &Connection) -> Result<(), GraphError> {
+    pub(super) fn validate_versions(&self, conn: &Connection) -> Result<(), GraphError> {
         self.validate_schema_version(conn)?;
         for (key, expected) in CONTRACT_VERSIONS {
             let actual = scope_contract_version(
@@ -1630,7 +1302,7 @@ impl HistoryIndex {
     /// Refuse an index holding any extraction contract, global or scoped,
     /// that this binary does not understand: rebuilding would stamp it down
     /// (STD-03 §R10). Checked before a rebuild mutates anything.
-    fn refuse_unsupported_contracts(&self, conn: &Connection) -> Result<(), GraphError> {
+    pub(super) fn refuse_unsupported_contracts(&self, conn: &Connection) -> Result<(), GraphError> {
         let mut stmt = conn
             .prepare("SELECT key, value FROM history_meta ORDER BY key")
             .map_err(|source| GraphError::sqlite("prepare history version read", source))?;
@@ -1708,20 +1380,9 @@ fn read_meta(conn: &Connection, key: &str) -> Result<String, GraphError> {
     .map_err(|source| GraphError::sqlite("read history index version", source))
 }
 
-fn read_pending_identity_purge(conn: &Connection) -> Result<bool, GraphError> {
-    conn.query_row(
-        "SELECT 1 FROM history_meta WHERE key=?1",
-        [ORIGIN_PURGE_META_KEY],
-        |row| row.get::<_, i64>(0),
-    )
-    .optional()
-    .map(|value| value.is_some())
-    .map_err(|source| GraphError::sqlite("read history identity purge state", source))
-}
-
 /// `history_meta` key holding `key` for one scope rebuilt while other stored
 /// scopes still carry older payloads.
-fn scope_version_key(key: &str, repository: &str, branch: &str) -> String {
+pub(super) fn scope_version_key(key: &str, repository: &str, branch: &str) -> String {
     format!("{key}@{}", serde_json::json!([repository, branch]))
 }
 
@@ -1907,7 +1568,7 @@ fn initialize_schema(conn: &mut Connection) -> Result<(), GraphError> {
     Ok(())
 }
 
-fn insert_delivery(
+pub(super) fn insert_delivery(
     tx: &Transaction<'_>,
     change: &DeliveredChange,
 ) -> Result<HistoryImportReport, GraphError> {
@@ -2085,81 +1746,6 @@ fn lineage_step(file: &FileChange) -> Option<(&str, Option<&str>)> {
     }
 }
 
-type PreviousSchemaContents = (Vec<(String, String, HistoryScope)>, Vec<DeliveredChange>);
-
-/// Read every scope and delivery payload from a previous-schema database whose
-/// extractor and import contracts match the running binary. Returns `None`
-/// when the versions differ, so the caller records a skipped copy instead of
-/// importing payloads with a different meaning.
-fn read_previous_schema(path: &Path) -> Result<Option<PreviousSchemaContents>, GraphError> {
-    let _lock = HistoryLock::acquire(path, "history legacy copy")?;
-    let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
-        .map_err(|source| GraphError::sqlite("open previous history index", source))?;
-    conn.pragma_update(None, "busy_timeout", 5_000)
-        .map_err(|source| GraphError::sqlite("set previous history busy timeout", source))?;
-    for (key, expected) in [
-        ("schema_version", PREVIOUS_HISTORY_INDEX_SCHEMA_VERSION),
-        ("extractor_version", CHANGE_EXTRACTOR_VERSION),
-        ("import_schema_version", DELIVERY_IMPORT_SCHEMA_VERSION),
-    ] {
-        let actual: Option<String> = conn
-            .query_row(
-                "SELECT value FROM history_meta WHERE key=?1",
-                [key],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(|source| GraphError::sqlite("read previous history version", source))?;
-        if actual != Some(expected.to_string()) {
-            return Ok(None);
-        }
-    }
-    let mut scopes_stmt = conn
-        .prepare("SELECT repository,landing_branch,cursor,bootstrap_tip,bootstrap_frontier FROM history_scopes ORDER BY repository, landing_branch")
-        .map_err(|source| GraphError::sqlite("prepare previous history scopes", source))?;
-    let scopes = scopes_stmt
-        .query_map([], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                HistoryScope {
-                    cursor: row.get(2)?,
-                    bootstrap_tip: row.get(3)?,
-                    bootstrap_frontier: row.get(4)?,
-                },
-            ))
-        })
-        .map_err(|source| GraphError::sqlite("query previous history scopes", source))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|source| GraphError::sqlite("read previous history scope", source))?;
-    let mut deliveries_stmt = conn
-        .prepare("SELECT payload_json FROM history_deliveries ORDER BY repository, landing_branch, delivery_id")
-        .map_err(|source| GraphError::sqlite("prepare previous history deliveries", source))?;
-    let payloads = deliveries_stmt
-        .query_map([], |row| row.get::<_, String>(0))
-        .map_err(|source| GraphError::sqlite("query previous history deliveries", source))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|source| GraphError::sqlite("read previous history delivery", source))?;
-    let deliveries = payloads
-        .iter()
-        .map(|payload| {
-            serde_json::from_str(payload.as_str()).map_err(|error| {
-                GraphError::invalid_data("decode previous history delivery", error.to_string())
-            })
-        })
-        .collect::<Result<Vec<DeliveredChange>, _>>()?;
-    Ok(Some((scopes, deliveries)))
-}
-
-fn record_legacy_copy(conn: &Connection, outcome: &str) -> Result<(), GraphError> {
-    conn.execute(
-        "INSERT OR REPLACE INTO history_meta(key,value) VALUES(?1,?2)",
-        params![LEGACY_COPY_META_KEY, outcome],
-    )
-    .map(drop)
-    .map_err(|source| GraphError::sqlite("record history legacy copy", source))
-}
-
 fn task_ids_from_message(message: &str) -> Vec<String> {
     let mut ids = BTreeSet::new();
     for line in message.lines() {
@@ -2218,7 +1804,7 @@ fn normalize_tasks(tasks: &mut Vec<TaskAssociation>) -> Result<(), GraphError> {
 /// unchanged. A signature with no credential shape is stored as extracted.
 /// Whether every file and changed-symbol side of a delivery carries the line
 /// lengths extracted since they were added to the payload.
-fn has_line_lengths(files: &[FileChange]) -> bool {
+pub(super) fn has_line_lengths(files: &[FileChange]) -> bool {
     files.iter().all(|file| {
         file.before_lines.is_some()
             && file.after_lines.is_some()
@@ -2233,7 +1819,7 @@ fn has_line_lengths(files: &[FileChange]) -> bool {
 
 /// `files` with every line length cleared, to compare a payload recorded
 /// before line lengths with a fresh extraction.
-fn without_line_lengths(files: &[FileChange]) -> Vec<FileChange> {
+pub(super) fn without_line_lengths(files: &[FileChange]) -> Vec<FileChange> {
     let mut files = files.to_vec();
     for file in &mut files {
         file.before_lines = None;
@@ -2251,7 +1837,7 @@ fn without_line_lengths(files: &[FileChange]) -> Vec<FileChange> {
     files
 }
 
-fn redact_symbol_signatures(change: &mut DeliveredChange) {
+pub(super) fn redact_symbol_signatures(change: &mut DeliveredChange) {
     for file in &mut change.files {
         for symbol in &mut file.symbols {
             for side in [symbol.before.as_mut(), symbol.after.as_mut()]
@@ -2458,12 +2044,12 @@ thread_local! {
 }
 
 #[must_use = "the history lock is released when the guard is dropped"]
-struct HistoryLock {
+pub(super) struct HistoryLock {
     _guard: lock::FileLockGuard,
 }
 
 impl HistoryLock {
-    fn acquire(db_path: &Path, activity: &str) -> Result<Self, GraphError> {
+    pub(super) fn acquire(db_path: &Path, activity: &str) -> Result<Self, GraphError> {
         let path = db_path.with_extension("sqlite3.lock");
         let guard = lock::FileLockGuard::acquire(
             path.as_path(),

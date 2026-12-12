@@ -534,7 +534,8 @@ fn colliding_branches_never_read_each_others_index_and_legacy_is_reused_safely()
     drop(first);
 
     // A pre-hash database for feat/foo has the same old filename as feat_foo.
-    let legacy = crate::db_path::legacy_db_path(worktree.path(), "feat/foo", EXTRACTOR_VERSION);
+    let legacy =
+        crate::store::legacy::legacy_db_path(worktree.path(), "feat/foo", EXTRACTOR_VERSION);
     fs::rename(&first_path, &legacy).expect("plant compatible legacy index");
     assert_eq!(
         crate::resolve_worktree_db_path(worktree.path())
