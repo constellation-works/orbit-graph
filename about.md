@@ -1,6 +1,7 @@
 ---
 codebase: orbit-graph
 owner: daniel
+tier: core
 summary: Standalone Rust library and JSON CLI for indexing and querying source-code graphs.
 status: active
 stack: Rust
