@@ -2,6 +2,10 @@
 //! was defined, removed or renamed in a changed file, through the packaged
 //! `orbit-graph` executable.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "fixture owns filesystem, environment and child process setup"
+)]
 #![allow(clippy::expect_used)]
 #![allow(
     clippy::disallowed_methods,

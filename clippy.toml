@@ -1,11 +1,41 @@
-# Workspace-wide clippy configuration. The lint levels live in
-# `[workspace.lints.clippy]` in Cargo.toml.
-
+# clippy.toml — STD-02 §R3, §R5, §R6: the file, process and environment boundary, resolved by Clippy.
+disallowed-types = [
+    { path = "std::fs::File", reason = "file I/O belongs to the state_dir or store adapter; open files through its helpers" },
+    { path = "std::fs::OpenOptions", reason = "file I/O belongs to the state_dir or store adapter; open files through its helpers" },
+    { path = "std::fs::ReadDir", reason = "directory listing belongs to the state_dir or store adapter; list through its helpers" },
+    { path = "std::fs::DirEntry", reason = "directory listing belongs to the state_dir or store adapter; list through its helpers" },
+]
 disallowed-methods = [
-  # STD-03 §R2: every channel between threads is bounded, and its
-  # construction site says what a producer does when it is full.
-  { path = "std::sync::mpsc::channel", reason = "unbounded; use std::sync::mpsc::sync_channel with a capacity and state the full-queue policy (STD-03 §R2)" },
-  # STD-03 §R5 / STD-05 §R8: state is replaced atomically and created
-  # owner-only; `fs::write` truncates in place and follows a symlink.
-  { path = "std::fs::write", reason = "not atomic, follows symlinks and ignores the file mode; use orbit_graph::atomic_write (STD-03 §R5, STD-05 §R8)" },
+    { path = "std::sync::mpsc::channel", reason = "use a bounded sync_channel and state its full-queue policy (STD-03 §R2)" },
+    # std::fs — file I/O belongs to the persistence unit, or the adapter that owns the path
+    { path = "std::fs::read", reason = "read through the state_dir or store adapter's read helper" },
+    { path = "std::fs::read_to_string", reason = "read through the state_dir or store adapter's read helper" },
+    { path = "std::fs::write", reason = "write durable files through orbit_graph::atomic_write (STD-03 §R5, STD-05 §R8)" },
+    { path = "std::fs::remove_file", reason = "remove through the state_dir or store adapter's delete helper" },
+    { path = "std::fs::remove_dir", reason = "remove through the state_dir or store adapter's delete helper" },
+    { path = "std::fs::remove_dir_all", reason = "remove through the state_dir or store adapter's delete helper" },
+    { path = "std::fs::create_dir", reason = "create directories through the state_dir or store adapter's directory helper" },
+    { path = "std::fs::create_dir_all", reason = "create directories through the state_dir or store adapter's directory helper" },
+    { path = "std::fs::rename", reason = "rename through the state_dir or store adapter's atomic replace helper" },
+    { path = "std::fs::copy", reason = "copy through the state_dir or store adapter's helper" },
+    { path = "std::fs::hard_link", reason = "link through the state_dir or store adapter's helper" },
+    { path = "std::fs::soft_link", reason = "link through the state_dir or store adapter's helper" },
+    { path = "std::fs::metadata", reason = "stat through the state_dir or store adapter's helper" },
+    { path = "std::fs::symlink_metadata", reason = "stat through the state_dir or store adapter's helper" },
+    { path = "std::fs::set_permissions", reason = "set modes through the state_dir or store adapter's helper" },
+    { path = "std::fs::read_dir", reason = "list through the state_dir or store adapter's helper" },
+    { path = "std::fs::read_link", reason = "read links through the state_dir or store adapter's helper" },
+    { path = "std::fs::canonicalize", reason = "resolve paths at the CLI main composition root and pass the result in" },
+    { path = "std::fs::exists", reason = "check through the state_dir or store adapter's helper" },
+    # std::env — resolved inputs flow down from composition (R3)
+    { path = "std::env::var", reason = "load configuration at the CLI main composition root and pass the value in" },
+    { path = "std::env::var_os", reason = "load configuration at the CLI main composition root and pass the value in" },
+    { path = "std::env::vars", reason = "load configuration at the CLI main composition root and pass the value in" },
+    { path = "std::env::vars_os", reason = "load configuration at the CLI main composition root and pass the value in" },
+    { path = "std::env::current_dir", reason = "resolve the working root at the CLI main composition root and pass it in" },
+    { path = "std::env::home_dir", reason = "resolve the home root at the CLI main composition root and pass it in" },
+    # std::process — children run through the plugin::adapter's bounded runner (deadline, process group, capped capture)
+    { path = "std::process::Command::output", reason = "run children through the plugin::adapter's bounded runner (deadline, process group, capped capture)" },
+    { path = "std::process::Command::status", reason = "run children through the plugin::adapter's bounded runner (deadline, process group, capped capture)" },
+    { path = "std::process::Command::spawn", reason = "run children through the plugin::adapter's bounded runner (deadline, process group, capped capture)" },
 ]

@@ -1,3 +1,7 @@
+#![expect(
+    clippy::disallowed_types,
+    reason = "fixture sets up and observes filesystem state"
+)]
 use std::fs::{self, File};
 use std::time::{Duration, Instant};
 

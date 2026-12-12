@@ -1,6 +1,10 @@
 //! Fixture helpers shared by the executable's integration tests
 //! (`STD-04 §R7`). Each test crate that runs Git declares `mod common;`.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "fixture owns filesystem, environment and child process setup"
+)]
 use std::path::Path;
 use std::process::Command;
 

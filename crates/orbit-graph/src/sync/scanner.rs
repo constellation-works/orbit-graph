@@ -1,5 +1,13 @@
 //! Worktree scanner and file-table diffing.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "scanner owns worktree traversal and source reads"
+)]
+#![expect(
+    clippy::disallowed_types,
+    reason = "scanner owns worktree traversal and source reads"
+)]
 use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, File};
 use std::io::Read;

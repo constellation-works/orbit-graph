@@ -7,6 +7,10 @@
 //! `C` and every later delivery; this module checks that exclusion against the
 //! indexed delivery ids instead of assuming it.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "live evaluation reads its supplied corpus file"
+)]
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::Path;

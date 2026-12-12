@@ -1,5 +1,9 @@
 //! Real-executable coverage for Orbit plugin and chronological evaluation paths.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "fixture owns filesystem, environment and child process setup"
+)]
 #![allow(clippy::expect_used)]
 #![allow(
     clippy::disallowed_methods,

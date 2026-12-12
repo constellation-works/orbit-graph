@@ -190,6 +190,8 @@ done < <(printf '%s' "$uses" | sort -u | awk '
   }
   END { for (d in members) if (members[d] > 1 && locals[d] != "") print d, members[d], locals[d] }' | sort)
 
+python3 scripts/check-module-cycles.py || fail=1
+
 if [[ "$fail" -eq 0 ]]; then
   echo "dependency-direction: ok (${#manifests[@]} crates)"
 fi

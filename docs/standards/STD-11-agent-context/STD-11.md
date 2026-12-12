@@ -2,12 +2,16 @@
 id: STD-11-agent-context
 title: Agent context files — skills and instruction files loaded by an agent harness
 summary: Normative rules for the skills and instruction files an agent harness loads — their source, content, structure, size, links and checks; follow them in every repository agents work in.
-tags: [standard, docs, agents]
-version: 3
+tags: [standard, docs]
+version: 6
+status: active
+concern: "Will an agent harness load the right instructions, and only those?"
 created_date: 2026-11-22
-updated_date: 2026-11-25
+updated_date: 2026-11-29
 last_validated: 2026-11-22
 related: [STD-08-economy, STD-09-project-docs]
+binds:
+  globs: ["**/SKILL.md", "AGENTS.md", "CLAUDE.md", "**/AGENTS.md", "**/CLAUDE.md", "**/GEMINI.md"]
 ---
 
 # Agent context files
@@ -54,7 +58,7 @@ This standard is a directory. This file holds the binding text: the rules, where
   4. the routing: every bundled file, with the condition that sends the agent to it.
 
   What only some uses need (a second procedure, a format, a lookup table, troubleshooting, the reasons) moves to a reference.
-- **R7.** Every line of a context file (a skill or an instruction file) MUST be something the agent would get wrong, or could not find, without it. A context file MUST NOT explain what a capable agent already knows, inventory what `--help` or the tree shows (modules, source files, commands, flags, formats, configuration keys), or restate a rule that a standard, a document or a file above it already states: it links that instead.
+- **R7.** Every line of a context file (a skill or an instruction file) MUST be something the agent would get wrong, or could not find, without it. A context file MUST NOT explain what a capable agent already knows, inventory what `--help` or the tree shows (modules, source files, commands, flags, formats, configuration keys), or restate a rule that a standard, a document, a file above it or another file of the same skill already states: it links that instead. A reference that needs a rule stated elsewhere in its skill names it in one clause and links it.
 - **R8.** Every file under `references/`, `scripts/` and `assets/` MUST be linked from `SKILL.md` by a relative path, with the condition for opening it: "read `references/handoffs.md` before writing a handoff". The links sit together under one heading, and MAY be repeated at the step that needs them. A link to a script says whether to run it or read it.
 
 ### References
@@ -69,6 +73,8 @@ This standard is a directory. This file holds the binding text: the rules, where
 - **R13.** Where the form of the output matters, the skill MUST give a template in `assets/` or one worked example, not a description of the form.
 - **R14.** A context file MUST describe the repository or procedure as it is now, in the present tense. It MUST NOT tell what changed, when a feature arrived, give phase, slice or version narratives or dates of features, or keep a superseded way beside the current one. That history lives in git, the changelog and the design docs. A rule MAY end with one reference to the incident that caused it.
 - **R15.** A step that writes outside the working tree, deletes, sends, publishes or spends MUST be marked as such, with the confirmation it needs and from whom. A skill grants no authority: it points at the document or person that does.
+- **R26.** *No quoted people in published context.* A published context file (a skill, bundled reference or brief, or instruction file tracked in a public repository or shipped in a public plugin) MUST NOT quote a named person's chat words or carry a dated attribution such as `<Name> (YYYY-MM-DD): "…"`. State the rule in its own words and name a role (the operator, the owner), not a person; keep quotes and attributions in private records (the scribe entry, the task, or a private skill).
+- **R27.** *Every sentence carries an instruction.* Every sentence of a context file outside code fences MUST carry a rule, a condition, an exception, a command, a pointer or the reason for a rule. It MUST NOT hedge (`generally`, `it is recommended`), announce (`note that`, `it is important to`), say again what the sentence before it said, or summarise the section it closes. A reason is at most one clause, on the rule it explains. A sentence stays whole: a trim removes sentences and words that carry nothing, never the articles, verbs and connectives that make a rule readable.
 
 ### Size
 
@@ -79,6 +85,7 @@ This standard is a directory. This file holds the binding text: the rules, where
 - **R17.** Every relative link and every path a context file names MUST resolve, and CI MUST check it. Every command, flag and tool name it gives MUST exist in the version the file ships with.
 - **R18.** A change MUST edit a context file only when what the agent does changes: when it adds, changes or removes a rule, command or pointer in it, or renames, removes or alters a command, flag, file or rule the file names, in the same change. A change MUST NOT add to a context file only to describe a new feature, and a task MUST NOT name an instruction file as a doc to update unless it names the rule that changes. A feature's description goes in the feature's docs.
 - **R19.** A skill MUST keep at least three evaluation cases in `evals/`: a request that should load it, a request that should not (naming the skill that should), and a task with the result expected. They are run when the description or the routing changes, on each model tier the skill is used with.
+- **R28.** *A trim keeps every rule.* A change MAY shorten or reword a context file without changing what the agent does; §R18 does not forbid it. Such a change MUST keep every rule, refusal, command, flag, field name, identifier, condition and exception, and every file name, heading anchor, frontmatter field and routing target. Its description MUST list each sentence removed outright, with the reason it carried no rule. A size goal for such a change never outranks keeping a rule.
 
 ### Instruction files
 

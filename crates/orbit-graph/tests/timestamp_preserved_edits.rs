@@ -1,5 +1,9 @@
 //! File size participates in the metadata fast path for incremental sync.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "fixture sets up and observes filesystem state"
+)]
 #![allow(clippy::expect_used)]
 #![allow(
     clippy::disallowed_methods,

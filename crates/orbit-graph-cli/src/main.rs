@@ -1,6 +1,13 @@
 //! Configures and dispatches the command-line and plugin surfaces using the graph and
 //! change-analysis libraries.
 
+#![cfg_attr(
+    not(test),
+    expect(
+        clippy::disallowed_methods,
+        reason = "composition root reads process configuration"
+    )
+)]
 // Unit tests use unwrap/expect for fixture setup; production call sites remain linted.
 // Test fixtures write files with `fs::write`, which `clippy.toml` bans from
 // shipped code in favour of `orbit_graph::atomic_write` (STD-03 §R5).

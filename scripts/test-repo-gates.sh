@@ -17,7 +17,7 @@ case_dir=""
 fresh_copy() {
   case_dir="$scratch/case$((passed + failed))"
   mkdir -p "$case_dir/scripts" "$case_dir/crates" "$case_dir/docs"
-  cp "$ROOT"/scripts/check-*.sh "$case_dir/scripts/"
+  cp "$ROOT"/scripts/check-*.sh "$ROOT/scripts/check-module-cycles.py" "$case_dir/scripts/"
   cp "$ROOT/ARCHITECTURE.md" "$case_dir/"
   cp "$ROOT/docs/usage.md" "$case_dir/docs/"
   local crate
@@ -82,6 +82,14 @@ prepend() {
 # --- dependency direction (STD-02 §R1–§R7, §R9) ------------------------------
 G=check-dependency-direction.sh
 fresh_copy; expect pass $G "the current tree"
+fresh_copy
+append crates/orbit-graph/src/clean.rs 'use crate::lock::FileLockGuard as SeedCycle;'
+append crates/orbit-graph/src/lock.rs 'use crate::clean::clean as SeedCycle;'
+expect fail $G "a cycle between top-level modules" 'module cycle:.*clean.*lock.*clean'
+fresh_copy
+append crates/orbit-graph/src/lock.rs 'use super::{clean, state_dir};'
+expect fail $G "a cycle through a relative grouped import" 'module cycle:.*clean.*lock.*clean'
+
 fresh_copy; add_dep orbit-graph 'clap = "4.5"'
 expect fail $G "clap in the domain library" 'orbit-graph must not depend on clap'
 fresh_copy; add_dep orbit-graph 'tracing-subscriber = "0.3"'

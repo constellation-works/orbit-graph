@@ -28,6 +28,10 @@
 //! A file whose extraction fails or panics is not written; it is reported in
 //! [`Pass1Output::failed`] (`STD-02 §R32`) and keeps any rows it already has.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "sync pass1 inspects worktree file metadata"
+)]
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{Display, Formatter};

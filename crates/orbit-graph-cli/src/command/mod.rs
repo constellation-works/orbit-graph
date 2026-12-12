@@ -6,6 +6,10 @@
 //! [`CommandContext`] and returns a JSON payload; `crate::output` renders it.
 //! [`crate::error::CliError`] is the CLI's one surface error type.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "this unit owns the filesystem or process boundary it uses"
+)]
 use std::env;
 use std::path::PathBuf;
 

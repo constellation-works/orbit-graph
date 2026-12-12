@@ -8,6 +8,14 @@
 //! while live calls may use honestly labeled current observations. Standalone callers
 //! get a deterministic lexical baseline over eligible historical task snapshots.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "recommendation owns its word-index cache files"
+)]
+#![expect(
+    clippy::disallowed_types,
+    reason = "recommendation owns its word-index cache files"
+)]
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};

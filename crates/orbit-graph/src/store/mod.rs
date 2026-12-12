@@ -1,6 +1,14 @@
 //! Opens SQLite graph and history storage using database paths, errors, locks, redaction, state
 //! directory access and extraction contracts.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "store owns SQLite index file access"
+)]
+#![expect(
+    clippy::disallowed_types,
+    reason = "store owns SQLite index file access"
+)]
 pub(crate) mod history;
 mod legacy;
 pub(crate) mod schema;
@@ -38,9 +46,34 @@ pub(crate) fn open(worktree_root: &Path) -> Result<OpenedGraph, GraphError> {
     )
 }
 
-/// The database path the worktree's current branch or detached commit selects.
-/// A compatible legacy index is selected after a read-only identity check.
-pub(crate) fn resolve_worktree_db_path(worktree_root: &Path) -> Result<GraphDbPath, GraphError> {
+/// Resolve the graph database path the worktree's current branch or detached
+/// commit selects, as [`crate::Graph::open`] would, without creating anything.
+/// A compatible legacy index may be selected after reading its stored branch.
+///
+/// Only an unborn branch, or a directory outside any Git repository, selects
+/// the `HEAD` family; any other failure to read `HEAD` is an error.
+///
+/// # Examples
+///
+/// ```
+/// use orbit_graph::{EXTRACTOR_VERSION, resolve_worktree_db_path};
+///
+/// let dir = tempfile::tempdir()?;
+/// # // Bound Git discovery and ignore configuration to this fixture.
+/// # let mut git_options = git2::RepositoryInitOptions::new();
+/// # git_options.initial_head("main").external_template(false);
+/// # let repo = git2::Repository::init_opts(dir.path(), &git_options)?;
+/// # repo.config()?.open_level(git2::ConfigLevel::Local)?.set_str(
+/// #     "core.excludesFile",
+/// #     if cfg!(windows) { "NUL" } else { "/dev/null" },
+/// # )?;
+/// let db_path = resolve_worktree_db_path(dir.path())?;
+/// assert_eq!(db_path.branch(), "HEAD");
+/// assert_eq!(db_path.extractor_version(), EXTRACTOR_VERSION);
+/// assert!(!db_path.path().exists());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn resolve_worktree_db_path(worktree_root: &Path) -> Result<GraphDbPath, GraphError> {
     let git = GitContext::for_worktree(worktree_root)?;
     Ok(legacy::existing_legacy_db_path(worktree_root, &git, false)?
         .unwrap_or_else(|| git.db_path(worktree_root)))

@@ -2,6 +2,13 @@
 
 Version history of [STD-01](STD-01.md). Adopting repos pin the `version:` in its frontmatter as `STD-01@<version>`; a version changes only when a rule is added, removed or changed in meaning.
 
+- **Editorial (2026-12-08, version unchanged):** R3 exemplar now points to the current repeatable-option handling in `codebases/orbit/crates/orbit-cli/src/command/operation/args.rs` (`ParamType::StringList` uses `ArgAction::Append` with a value delimiter), replacing the removed `command/task/flow.rs` pointer. No rule changed (ORB-33790).
+- **Editorial (2026-12-05, version unchanged):** exemplar pointers corrected to current Orbit source: the repeatable `--tag` line, the closed-stdin remedy, the remote MCP root refusal, the retired-field hint in `OperationSpec::parse_input_fields`, the global `--format` list (now with `plain`), the output table and sink paths under `output/common/`, and mode-aware usage errors. No rule changed (ORB-33004).
+- **Editorial (2026-12-03, version unchanged):** exemplar pointers into Orbit repointed to the paths and symbols that resolve at Orbit `agent-main` after its architecture restructure. No rule changed (ORB-29404).
+- **v6 (2026-11-29):** R37: optional columns drop in the order the command declares for them, the rightmost first among columns with the same order, instead of always from the right, matching the shared cw-cli kit (scribe standard-36).
+- **Editorial (2026-11-29, version unchanged):** Frontmatter `binds` set to the values the owner approved (ORB-29717, from ORB-29563's proposed diff); editorial, version unchanged.
+- **v5 (2026-11-29):** Add R37: a human table fits the terminal width with fixed and flexible columns, optional columns dropped from the right and named on stderr, and no cut of a fixed cell (scribe standard-33).
+  - Add R38: a human view prints one short UTC time form across the CLI, and the full RFC 3339 stamp stays in machine output (scribe standard-33).
 - **v4 (2026-11-25):** Clarify command grammar for top-level cross-resource and tool-wide verbs (scribe standard-5).
 - **v3 (2026-11-25):** v3 (2026-11-24): R25 also covers environment variables and configuration keys. Each environment variable a program reads is one documented constant, the environment is read only through those constants, and the usage doc's table is generated from that list (scribe standard-17, ORB-28029).
 - **Editorial (2026-09-26, version unchanged):** split into a directory. `STD-01.md` keeps the rules, *Applies to* and *Deviations*; *Why*, *Machine checks*, *Exemplars* and this changelog moved to `why.md`, `checks.md`, `exemplars.md` and `CHANGELOG.md`. No rule changed.

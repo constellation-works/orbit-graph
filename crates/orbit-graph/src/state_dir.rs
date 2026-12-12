@@ -27,6 +27,14 @@
 //! an owner-only temp file in the same directory, flushed, renamed over the
 //! target, then the directory flushed.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "state_dir owns secure state file access and atomic replacement"
+)]
+#![expect(
+    clippy::disallowed_types,
+    reason = "state_dir owns secure state file access and atomic replacement"
+)]
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Component, Path, PathBuf};

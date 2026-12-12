@@ -54,6 +54,14 @@
 //! into place, so a crashed or concurrent build can never leave a half-indexed
 //! tree behind under a SHA that a later launch would trust.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "cache owns persistent change-analysis files"
+)]
+#![expect(
+    clippy::disallowed_types,
+    reason = "cache owns persistent change-analysis files"
+)]
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
